@@ -38,7 +38,7 @@
           {% endif %}
     triggers:
       - gitlab:
-          trigger-push: true
+          trigger-push: false
           trigger-merge-request: true
           trigger-open-merge-request-push: source
           trigger-only-if-new-commits-pushed: true
@@ -72,13 +72,21 @@
 
 - job-template:
     name: "{name}/master"
-    display-name: "master branch"
+    display-name: "default branch"
     triggers: !j2-yaml: |
       {% if production_jenkins %}
       - timed: "@daily"
-      {% else %}
-      []
       {% endif %}
+      - gitlab:
+          trigger-push: true
+          trigger-merge-request: false
+          add-ci-message: true
+          # secret jenkins token is generated when executing tox
+          secret-token: !include-raw-verbatim: jenkins-token
+          branch-filter-type: NameBasedFilter
+          include-branches:
+            - {{ default_branch_name }}
+
     <<: *gitlab_builds
     parameters:
       - string:

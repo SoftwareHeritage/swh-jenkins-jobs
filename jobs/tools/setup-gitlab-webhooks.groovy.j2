@@ -43,9 +43,13 @@ pipeline {
               def jenkinsFolder = project.get('project').get('name')
               def repoName = project.get('project').get('repo_name')
               def gitlabProjectName = "swh/devel/${repoName}"
-              setupGitlabWebhook(gitlabProjectName, "${jenkinsFolder}/gitlab-builds")
+              // merge requests only
+              setupGitlabWebhook(gitlabProjectName, "${jenkinsFolder}/gitlab-builds",
+                                 false, true, false)
+              // tags only
               setupGitlabWebhook(gitlabProjectName, "${jenkinsFolder}/incoming-tag",
                                  false, false, true)
+              // default branch push only
               setupGitlabWebhook(gitlabProjectName, "${jenkinsFolder}/master",
                                  true, false, false)
             }
@@ -63,7 +67,7 @@ pipeline {
               // tags only
               setupGitlabWebhook(gitlabProjectName, "rust/${jenkinsFolder}/incoming-tag",
                                  false, false, true)
-              // branch push only
+              // default branch push only
               setupGitlabWebhook(gitlabProjectName, "rust/${jenkinsFolder}/master",
                                  true, false, false)
             }
