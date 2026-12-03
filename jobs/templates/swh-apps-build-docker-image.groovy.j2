@@ -73,7 +73,7 @@ pipeline {
         // FIXME: Determine the proper way to declare this directly with gitscm above
         sh "git branch --set-upstream-to=origin/master"
         // install dependencies to run app_manager.py script
-        sh "uv pip install --system -r scripts/requirements.txt"
+        sh "uv pip install -r scripts/requirements.txt"
       }
     }
 
