@@ -73,7 +73,7 @@ pipeline {
               fi
             done
             # setup a virtualenv
-            python{{python_version}} -m venv .venv
+            python$PYTHON_VERSION -m venv .venv
             source .venv/bin/activate
             # upgrade pip as default installed version is too outdated to properly
             # install all swh dependencies
