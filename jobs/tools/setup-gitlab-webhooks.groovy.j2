@@ -42,6 +42,7 @@ pipeline {
             if (project.containsKey("project")) {
               def jenkinsFolder = project.get('project').get('name')
               def repoName = project.get('project').get('repo_name')
+              def defaultBranchName = project.get('project').get('default_branch_name')
               def gitlabProjectName = "swh/devel/${repoName}"
               // merge requests only
               setupGitlabWebhook(gitlabProjectName, "${jenkinsFolder}/gitlab-builds",
@@ -51,7 +52,7 @@ pipeline {
                                  false, false, true)
               // default branch push only
               setupGitlabWebhook(gitlabProjectName, "${jenkinsFolder}/master",
-                                 true, false, false)
+                                 true, false, false, "^${defaultBranchName}\$")
             }
           }
 
@@ -60,6 +61,7 @@ pipeline {
             if (rust_project.containsKey("project")) {
               def jenkinsFolder = rust_project.get('project').get('name')
               def repoName = rust_project.get('project').get('repo_name')
+              def defaultBranchName = rust_project.get('project').get('default_branch_name')
               def gitlabProjectName = "swh/devel/${repoName}"
               // merge requests only
               setupGitlabWebhook(gitlabProjectName, "rust/${jenkinsFolder}/gitlab-builds",
@@ -69,7 +71,7 @@ pipeline {
                                  false, false, true)
               // default branch push only
               setupGitlabWebhook(gitlabProjectName, "rust/${jenkinsFolder}/master",
-                                 true, false, false)
+                                 true, false, false, "^${defaultBranchName}\$")
             }
           }
         }
@@ -79,7 +81,8 @@ pipeline {
 }
 
 void setupGitlabWebhook(gitlabProjectName, jenkinsProjectName, pushEvents = true,
-                        mergeRequestEvents = true, tagPushEvents = false) {
+                        mergeRequestEvents = true, tagPushEvents = false,
+                        branchNameFilterRegex = null) {
 
   def webhookUrl = "${jenkins_url}/project/${jenkinsProjectName}"
   def gitlabProjectEncoded = java.net.URLEncoder.encode(gitlabProjectName, "UTF-8")
@@ -90,40 +93,43 @@ void setupGitlabWebhook(gitlabProjectName, jenkinsProjectName, pushEvents = true
   def project = readJSON text: projectResponse.content
   gitlabProjectEncoded = java.net.URLEncoder.encode(project.path_with_namespace, "UTF-8")
 
-  def payload = """
-    {
-      "id": "${gitlabProjectEncoded}",
-      "url": "${webhookUrl}",
-      "push_events": "${pushEvents}",
-      "note_events": "${mergeRequestEvents}",
-      "merge_requests_events": "${mergeRequestEvents}",
-      "tag_push_events": "${tagPushEvents}",
-      "token": "${jenkins_token}"
+  def payload = [
+    id: gitlabProjectEncoded,
+    url: webhookUrl,
+    push_events: pushEvents,
+    note_events: mergeRequestEvents,
+    merge_requests_events: mergeRequestEvents,
+    tag_push_events: tagPushEvents,
+    token: jenkins_token
+  ] as HashMap
+
+  if (branchNameFilterRegex) {
+    payload.branch_filter_strategy = "regex"
+    payload.push_events_branch_filter = branchNameFilterRegex
+  }
+
+  def url = "${gitlab_url}/api/v4/projects/${gitlabProjectEncoded}/hooks"
+
+  // get current webhooks of the gitlab project
+  def response = httpRequest httpMode: 'GET', url: url,
+    contentType: 'APPLICATION_JSON',
+    customHeaders: [[name: 'Authorization', value: "Bearer $GITLAB_TOKEN"]]
+
+  def hooks = readJSON text: response.content
+  for (hook in hooks) {
+    if (hook.url == webhookUrl) {
+      // update previously set webhook for jenkins job
+      httpRequest httpMode: 'PUT', url: "${url}/${hook.id}",
+        contentType: 'APPLICATION_JSON', requestBody: groovy.json.JsonOutput.toJson(payload),
+        customHeaders: [[name: 'Authorization', value: "Bearer $GITLAB_TOKEN"]]
+      return
     }
-    """
+  }
 
-    def url = "${gitlab_url}/api/v4/projects/${gitlabProjectEncoded}/hooks"
-
-    // get current webhooks of the gitlab project
-    def response = httpRequest httpMode: 'GET', url: url,
-          contentType: 'APPLICATION_JSON',
-          customHeaders: [[name: 'Authorization', value: "Bearer $GITLAB_TOKEN"]]
-
-    def hooks = readJSON text: response.content
-    for (hook in hooks) {
-      if (hook.url == webhookUrl) {
-        // update previously set webhook for jenkins job
-        httpRequest httpMode: 'PUT', url: "${url}/${hook.id}",
-          contentType: 'APPLICATION_JSON', requestBody: payload,
-          customHeaders: [[name: 'Authorization', value: "Bearer $GITLAB_TOKEN"]]
-        return
-      }
-    }
-
-    // add webhook for jenkins job
-    httpRequest httpMode: 'POST', url: url,
-      contentType: 'APPLICATION_JSON', requestBody: payload,
-      customHeaders: [[name: 'Authorization', value: "Bearer $GITLAB_TOKEN"]]
+  // add webhook for jenkins job
+  httpRequest httpMode: 'POST', url: url,
+    contentType: 'APPLICATION_JSON', requestBody: groovy.json.JsonOutput.toJson(payload),
+    customHeaders: [[name: 'Authorization', value: "Bearer $GITLAB_TOKEN"]]
 
 }
 
